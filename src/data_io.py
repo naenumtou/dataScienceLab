@@ -49,32 +49,40 @@ def load_data(
     con: duckdb.DuckDBPyConnection,
     path: str,
     columns: str = "*",
-    where: str | None = None
+    where: str | None = None,
+    file_format: str = "parquet"
 ) -> pd.DataFrame:
 
     """
-    Load a Parquet dataset from R2 into a pandas DataFrame.
+    Load a Parquet or CSV dataset from R2 into a pandas DataFrame.
 
     Description:
-        Reads every Parquet file under the dataset folder, including
+        Reads every file of the given format under the dataset folder, including
         Hive-style partition folders (e.g. snapshot_month=2024-01/).
         Column selection and row filters are pushed down to the Parquet
         scan, so only the required columns and partitions are downloaded.
+        CSV files are always downloaded in full.
 
     Args:
         con (duckdb.DuckDBPyConnection)     : Connection from get_connection().
         path (str)                          : Dataset folder inside the bucket, e.g. "raw/loan_book".
         columns (str)                       : Comma-separated column list (Default: "*").
         where (str | None)                  : SQL filter condition (Default: None).
+        file_format (str)                   : "parquet" or "csv" (Default: "parquet").
 
     Returns:
         pd.DataFrame: Selected columns and rows of the dataset.
     """
 
-    # Build query over all Parquet files in the dataset folder
+    # Select reader by file format
+    readers = {"parquet": "read_parquet", "csv": "read_csv"}
+    if file_format not in readers:
+        raise ValueError(f"file_format must be one of {list(readers)}, got '{file_format}'")
+
+    # Build query over all files in the dataset folder
     query = (
         f"SELECT {columns} "
-        f"FROM read_parquet('r2://{BUCKET}/{path}/**/*.parquet', hive_partitioning = true)"
+        f"FROM {readers[file_format]}('r2://{BUCKET}/{path}/**/*.{file_format}', hive_partitioning = true)"
     )
     if where:
         query += f" WHERE {where}"
